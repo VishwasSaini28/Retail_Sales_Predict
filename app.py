@@ -7,9 +7,15 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 from sklearn.inspection import permutation_importance
-from database import DB_PATH, query
+import database
+from database import query
 from data_processing import DATA_DIR, MODELS_DIR
 from train_model import TEST_START
+
+# online, only the small database made by prepare_deploy.py is available
+if not database.DB_PATH.exists():
+    database.DB_PATH = database.ROOT / "app_data.db"
+DB_PATH = database.DB_PATH
 
 st.set_page_config(page_title="Retail Demand Forecasting", page_icon="📊", layout="wide")
 NAVY, TEAL, AMBER = "#0B1F3A", "#0F9D8A", "#F59E0B"
