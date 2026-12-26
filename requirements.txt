@@ -1,0 +1,6 @@
+joblib
+numpy<2.3
+pandas<3
+scikit-learn<1.8
+streamlit
+xgboost

@@ -1,0 +1,42 @@
+🔄 Project Workflow
+
+Step 1: Data Collection
+
+Collect historical retail sales data.
+Include product ID, date, price, quantity sold, category, and store location.
+
+Step 2: SQLite Database Integration
+
+Create an SQLite database named retail_sales.db.
+Store historical sales records.
+Retrieve data using SQL queries.
+
+Step 3: Data Preprocessing
+
+Handle missing values.
+Remove duplicates.
+Extract date features.
+Create lag features and rolling averages.
+
+Step 4: Machine Learning Train and evaluate models such as:
+
+Linear Regression
+Random Forest Regressor
+XGBoost Regressor
+
+Evaluate using MAE, RMSE, and R².
+
+Step 5: Demand Prediction
+
+Predict future sales quantities.
+Forecast demand for individual products.
+Estimate sales revenue.
+
+Step 6: Streamlit Dashboard Build an interactive application with:
+
+📊 Sales Overview Dashboard
+📈 Future Demand Forecasting
+🛍️ Product-wise Sales Analysis
+🗄️ SQLite Database Integration
+📉 Actual vs Predicted Sales
+📦 Inventory Demand Insights
