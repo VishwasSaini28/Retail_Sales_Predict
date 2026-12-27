@@ -6,6 +6,7 @@ import joblib
 import numpy as np
 import pandas as pd
 import streamlit as st
+from streamlit import config
 import altair as alt
 from sklearn.inspection import permutation_importance
 import database
@@ -17,6 +18,15 @@ from train_model import TEST_START
 if not database.DB_PATH.exists():
     database.DB_PATH = database.ROOT / "app_data.db"
 DB_PATH = database.DB_PATH
+
+# force the light theme even if .streamlit/config.toml is missing
+LIGHT = {"theme.base": "light", "theme.primaryColor": "#0F9D8A",
+         "theme.backgroundColor": "#FFFFFF", "theme.secondaryBackgroundColor": "#EEF2F7",
+         "theme.textColor": "#0B1F3A"}
+if any(config.get_option(k) != v for k, v in LIGHT.items()):
+    for key, value in LIGHT.items():
+        config.set_option(key, value)
+    st.rerun()
 
 st.set_page_config(page_title="Retail Demand Forecasting", page_icon="📊", layout="wide")
 NAVY, TEAL, AMBER = "#0B1F3A", "#0F9D8A", "#F59E0B"
