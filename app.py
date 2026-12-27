@@ -6,6 +6,7 @@ import joblib
 import numpy as np
 import pandas as pd
 import streamlit as st
+import altair as alt
 from sklearn.inspection import permutation_importance
 import database
 from database import query
@@ -30,6 +31,11 @@ header[data-testid="stHeader"] {{display:none}}
 .st-key-panel p, .st-key-panel h3 {{color:white}}
 div[data-testid="stMetric"] {{background:white; padding:14px 18px; border-radius:12px;
           border-top:4px solid {TEAL}; box-shadow:0 2px 8px rgba(11,31,58,.08)}}
+h2, h3, h3 span {{color:#12506B !important; font-weight:800 !important}}
+.st-key-panel h3, .st-key-panel h3 span {{color:white !important}}
+[data-testid="stWidgetLabel"] p {{font-size:1.15rem !important; font-weight:800 !important; color:#12506B}}
+.st-key-panel [data-testid="stWidgetLabel"] p {{color:white}}
+[data-testid="stMetricLabel"] p {{font-weight:700 !important; color:#12506B}}
 </style>""", unsafe_allow_html=True)
 
 @st.cache_data
@@ -37,9 +43,10 @@ def sql(text, params=()):
     return query(text, params)
 
 @st.cache_data
-def backtest(freq):
+def backtest(freq, test_only=True):
     df = pd.read_csv(DATA_DIR / f"{freq}_data.csv", parse_dates=["period"])
-    df = df[df.period >= TEST_START[freq]].copy()
+    if test_only:
+        df = df[df.period >= TEST_START[freq]].copy()
     name = (MODELS_DIR / f"{freq}_best_model.txt").read_text()
     features = json.loads((MODELS_DIR / f"{freq}_features.json").read_text())
     maps = json.loads((MODELS_DIR / "category_mappings.json").read_text())
@@ -50,9 +57,9 @@ def backtest(freq):
     return df[["period", "store_id", "product_id", "units", "predicted"]]
 
 @st.cache_data
-def importance(freq):
+def importance(freq, year):
     df = pd.read_csv(DATA_DIR / f"{freq}_data.csv", parse_dates=["period"])
-    df = df[df.period >= TEST_START[freq]]
+    df = df[df.period.dt.year == year]
     df = df.sample(min(len(df), 3000), random_state=42)
     name = (MODELS_DIR / f"{freq}_best_model.txt").read_text()
     features = json.loads((MODELS_DIR / f"{freq}_features.json").read_text())
@@ -64,6 +71,30 @@ def importance(freq):
     top = pd.Series(result.importances_mean, index=features).nlargest(10)
     top.index = top.index.str.replace("_", " ")
     return top.rename("importance")
+
+def compare_chart(comp):
+    d = comp.reset_index().rename(columns={"units": "Actual", "predicted": "Predicted"})
+    d["Predicted"] = d.Predicted.round()
+    d["Difference"] = d.Predicted - d.Actual
+    # hovering anywhere picks the nearest period and shows both values
+    near = alt.selection_point(fields=["period"], nearest=True, on="pointerover",
+                               empty=False, clear="pointerout")
+    x = alt.X("period:T", title="Period")
+    names = ["Actual", "Predicted"]
+    lines = alt.Chart(d.melt("period", names, "Series", "Units")).mark_line(strokeWidth=3).encode(
+        x=x, y="Units:Q",
+        color=alt.Color("Series:N", scale=alt.Scale(domain=names, range=[NAVY, AMBER])),
+        strokeDash=alt.StrokeDash("Series:N", scale=alt.Scale(domain=names,
+                                                              range=[[1, 0], [6, 4]])))
+    points = lines.mark_point(size=90, filled=True).encode(
+        opacity=alt.value(1) if len(d) == 1 else alt.condition(near, alt.value(1), alt.value(0)))
+    rule = alt.Chart(d).mark_rule(strokeWidth=2, color="gray").encode(
+        x=x, opacity=alt.condition(near, alt.value(0.6), alt.value(0)),
+        tooltip=[alt.Tooltip("period:T", title="Period", format="%d %b %Y"),
+                 alt.Tooltip("Actual:Q", format=",.0f"),
+                 alt.Tooltip("Predicted:Q", format=",.0f"),
+                 alt.Tooltip("Difference:Q", format="+,.0f")]).add_params(near)
+    return (lines + points + rule).properties(height=380)
 
 products = sql("SELECT product_id, product_name, category FROM products")
 stores = sql("SELECT * FROM stores")
@@ -103,7 +134,7 @@ with main:
         st.line_chart(monthly, x="month", y="units", color=TEAL)
         st.subheader("Revenue by category")
         st.bar_chart(sql(f"""SELECT category, SUM(revenue) AS revenue FROM v_sales
-            WHERE store_id IN ({marks}) GROUP BY category""", ids), x="category", y="revenue", color=NAVY)
+            WHERE store_id IN ({marks}) GROUP BY category""", ids), x="category", y="revenue", color="category")
 
     elif page == "📈 Forecast":
         total = fc.groupby("period")[["predicted_units", "predicted_revenue"]].sum()
@@ -135,8 +166,21 @@ with main:
             ["predicted_units", "predicted_revenue"]].sum())
 
     elif page == "📉 Actual vs Predicted":
+        st.subheader("Actual vs predicted units")
+        bt = backtest(freq, test_only=False)      # all years, not only the test period
+        bt = bt[bt.store_id.isin(ids)]
+        dates = sorted(bt.period.unique())
+        day = lambda d: f"{pd.Timestamp(d):%d %b %Y}"
+        a, b = st.columns(2)
+        first = a.selectbox("From period", dates, format_func=day)
+        later = [d for d in dates if d >= first]
+        final = b.selectbox("To period", later, index=len(later) - 1, format_func=day)
+        bt = bt[bt.period.between(first, final)]
         comp = bt.groupby("period")[["units", "predicted"]].sum()
-        st.line_chart(comp, color=[NAVY, AMBER])
+        if first < pd.Timestamp(TEST_START[freq]):
+            st.warning(f"Periods before {day(TEST_START[freq])} were used to train the model, "
+                       "so they look more accurate than real forecasts would.")
+        st.altair_chart(compare_chart(comp), width="stretch")
         detail = (bt.units - bt.predicted).abs().sum() / bt.units.sum()
         total_error = (comp.units - comp.predicted).abs().sum() / comp.units.sum()
         a, b = st.columns(2)
@@ -183,7 +227,15 @@ with main:
 
     elif page == "💡 Explain":
         st.subheader("What the forecasting model relies on")
-        st.bar_chart(importance(freq), horizontal=True, color=TEAL)
+        dates = pd.read_csv(DATA_DIR / f"{freq}_data.csv", usecols=["period"],
+                            parse_dates=["period"]).period
+        year = st.selectbox("Year", sorted(dates.dt.year.unique(), reverse=True))
+        chosen = dates[dates.dt.year == year]
+        kind = ("test data the model has not seen" if chosen.min() >= pd.Timestamp(TEST_START[freq])
+                else "includes data the model was trained on")
+        st.info(f"Time period: {freq.replace('_', '-')} data with periods starting "
+                f"{chosen.min():%d %b %Y} to {chosen.max():%d %b %Y} ({kind}).")
+        st.bar_chart(importance(freq, int(year)), horizontal=True, color=TEAL)
         st.caption("How much accuracy drops when each factor is shuffled, across all stores. "
                    "Longer bar means more important. It does not prove cause and effect.")
 
