@@ -36,6 +36,7 @@ h2, h3, h3 span {{color:#12506B !important; font-weight:800 !important}}
 [data-testid="stWidgetLabel"] p {{font-size:1.15rem !important; font-weight:800 !important; color:#12506B}}
 .st-key-panel [data-testid="stWidgetLabel"] p {{color:white}}
 [data-testid="stMetricLabel"] p {{font-weight:700 !important; color:#12506B}}
+[data-testid="stMetricValue"], [data-testid="stMetricValue"] * {{color:{NAVY} !important}}
 </style>""", unsafe_allow_html=True)
 
 @st.cache_data
